@@ -13,10 +13,10 @@ interface ImportError {
 const JSZip = (await import("jszip")).default;
 
 function formatImportErrors(errors: ImportError[]): string {
-	return [`Import failed for the following file`, errors.length === 1 ? emptyString : "s", ":<hr/>", `<ul>${errors.map(err => `<li>${err.fileName}: ${err.message}</li>`).join(emptyString)}</ul>`].join(emptyString);
+	return ["Import failed for the following file", errors.length === 1 ? emptyString : "s", ":<hr/>", `<ul>${errors.map(err => `<li>${err.fileName}: ${err.message}</li>`).join(emptyString)}</ul>`].join(emptyString);
 }
 
-function triggerDownload(blob: Blob, filename: string) {
+function triggerDownload(blob: Blob, filename: string, fileCount: number = 1) {
 	const url = URL.createObjectURL(blob);
 	const anchor = document.createElement("a");
 	anchor.href = url;
@@ -24,6 +24,7 @@ function triggerDownload(blob: Blob, filename: string) {
 	document.body.appendChild(anchor);
 	anchor.click();
 	setTimeout(() => {
+		addNotification("success", `Started ${fileCount === 1 ? "file download" : `exporting ${fileCount} files as ZIP archive`}`);
 		document.body.removeChild(anchor);
 		URL.revokeObjectURL(url);
 	});
@@ -63,12 +64,15 @@ export function importFiles(): Promise<number> {
 					const title = file.name.replace(/\.txt$/i, emptyString) || "Untitled";
 					await notesStore.addNote(new NoteModel(title, content));
 					count++;
-				} catch (err) {
+				} catch {
 					errors.push({
 						fileName: file.name,
 						message: "Failed to read file"
 					});
 				}
+			}
+			if (count > 0) {
+				addNotification("success", `Imported ${count} file${count === 1 ? emptyString : "s"}`);
 			}
 			if (errors.length) {
 				addNotification("danger", formatImportErrors(errors));
@@ -86,13 +90,23 @@ export async function exportNote(note: NoteModel) {
 }
 
 export async function exportNotes(notes: NoteModel[]) {
-	if (notes.length === 0) {
-		return;
+	const noteCount = notes.length;
+	switch (noteCount) {
+		case 0: {
+			return;
+		}
+		case 1: {
+			await exportNote(notes[0]!);
+			return;
+		}
+		default: {
+			break;
+		}
 	}
 	const zip = new JSZip();
 	const usedNames = new Set<string>();
 	for (const note of notes) {
-		let name = sanitizeFilename(note.title);
+		const name = sanitizeFilename(note.title);
 		let uniqueName = name;
 		let counter = 1;
 		while (usedNames.has(uniqueName)) {
@@ -103,7 +117,7 @@ export async function exportNotes(notes: NoteModel[]) {
 		zip.file(`${uniqueName}.txt`, formatOutput(content, note.tags));
 	}
 	const blob = await zip.generateAsync({ type: "blob" });
-	triggerDownload(blob, "quick-pad-notes.zip");
+	triggerDownload(blob, "quick-pad-notes.zip", noteCount);
 }
 
 export async function exportAllNotes() {
