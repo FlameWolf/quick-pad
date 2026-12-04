@@ -33,7 +33,10 @@ function createNotification(type: Notification["type"], message: string) {
 
 function deleteNotification(notification: Notification) {
 	clearTimeout(notification.removeTimer);
-	store.value.splice(store.value.indexOf(notification), 1);
+	const index = store.value.findIndex(n => n.id === notification.id);
+	if (index !== -1) {
+		store.value.splice(index, 1);
+	}
 }
 
 export function addNotification(type: Notification["type"], message: string) {
